@@ -27,7 +27,7 @@ async function load(){m.innerHTML='<p>Loading questions…</p>';
 const{data:{user}}=await db.auth.getUser();
 const p=await db.from('profiles').select('display_name,role').eq('id',user.id).single();
 if(p.error)return login('Could not load your profile: '+p.error.message);
-const rows=[];for(let i=0;;i+=1000){const q=await db.from('questions').select('*').order('id').range(i,i+999);if(q.error)return login('Could not load questions: '+q.error.message);rows.push(...q.data);if(q.data.length<1000)break}
+const rows=[];for(let i=0;;i+=1000){const q=await db.from('questions').select('*').order('round').order('subject').order('id').range(i,i+999);if(q.error)return login('Could not load questions: '+q.error.message);rows.push(...q.data);if(q.data.length<1000)break}
 D=rows.map(x=>({y:x.year,g:x.stage,s:x.subject,c:x.contest,r:x.round,pre:x.preamble||'',q:x.question||'',a:/^true$/i.test(x.answer)?true:/^false$/i.test(x.answer)?false:x.answer,k:x.clues||[],p:x.topic||'',e:x.explanation||'',t:x.seconds||10}));
 role={admin:'Administrator',teacher:'Teacher'}[p.data.role]||'Student';
 $('who').innerHTML=`${esc(p.data.display_name)}, ${role} <button onclick="out()">Sign out</button>`;home()}
