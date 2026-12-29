@@ -1,0 +1,73 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Quizme</title><meta name="claude:search" content="MyQuizzes is a prototype practice site for the National Science and Maths Quiz. Students filter chemistry questions and take timed quizzes; teachers and administrators have their own views. Green, gold and white.">
+<style>
+:root{--g:#0b5d3b;--y:#e3ad19;--bg:#fff;--fg:#14281e;--s:#eef5f0;--h:#0b5d3b;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0e1b14;--fg:#eef5f0;--s:#173023;--h:#f0c34a;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0e1b14;--fg:#eef5f0;--s:#173023;--h:#f0c34a;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif}
+header{background:var(--g);color:#fff;border-bottom:6px solid var(--y);padding:14px 16px;display:flex;justify-content:space-between;align-items:center}
+header b{font:700 28px Georgia,serif;color:var(--y)}main{max-width:720px;margin:auto;padding:16px}
+h2{color:var(--h);font-family:Georgia,serif}
+button,select,input{font:inherit;padding:9px 12px;border:2px solid var(--g);border-radius:6px;background:var(--bg);color:var(--fg);max-width:100%}
+button{background:var(--g);color:#fff;cursor:pointer}button.a{background:var(--y);border-color:var(--y);color:#14281e}
+.p{border:2px solid var(--y);border-radius:6px;padding:10px 12px;font-weight:700}summary{cursor:pointer;color:var(--h)}.r{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.q{background:var(--s);border-left:5px solid var(--y);padding:12px;margin:10px 0;overflow-wrap:anywhere}
+</style></head><body><header><b>MyQuizzes</b><span id="who"></span></header><main id="m"></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+let D=[],$=i=>document.getElementById(i),m=$('m');
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+let role,F={},Q=[],n,score,max,clue,t,left;
+const stages=['Regional qualifiers','Regional/zonal championship','PRELIMS','ONE-EIGHTH','QUARTER-FINAL','SEMI-FINAL','GRAND FINALE'];
+const db=supabase.createClient('https://ohehncenwelnkqekkvsz.supabase.co','sb_publishable_7WCt3fzJSNwFOppgMNd9GA_QA29rZFW');
+function login(msg=''){clearInterval(t);role=null;$('who').textContent='';
+m.innerHTML=`<h2>Sign in</h2><div class="r"><input id="id" aria-label="Email or ID" placeholder="Email or student ID"><input id="pw" type="password" aria-label="Password" placeholder="Password"><button onclick="go()">Sign in</button></div><p>${esc(msg)}</p>`}
+async function go(){let email=$('id').value.trim().toLowerCase();if(!email.includes('@'))email+='@myquizzes.school';
+const{error}=await db.auth.signInWithPassword({email,password:$('pw').value});if(error)return login('Sign-in failed: '+error.message);load()}
+async function out(){await db.auth.signOut();D=[];F={};login()}
+async function load(){m.innerHTML='<p>Loading questions…</p>';
+const{data:{user}}=await db.auth.getUser();
+const p=await db.from('profiles').select('display_name,role').eq('id',user.id).single();
+if(p.error)return login('Could not load your profile: '+p.error.message);
+const rows=[];for(let i=0;;i+=1000){const q=await db.from('questions').select('*').order('id').range(i,i+999);if(q.error)return login('Could not load questions: '+q.error.message);rows.push(...q.data);if(q.data.length<1000)break}
+D=rows.map(x=>({y:x.year,g:x.stage,s:x.subject,c:x.contest,r:x.round,pre:x.preamble||'',q:x.question||'',a:/^true$/i.test(x.answer)?true:/^false$/i.test(x.answer)?false:x.answer,k:x.clues||[],p:x.topic||'',e:x.explanation||'',t:x.seconds||10}));
+role={admin:'Administrator',teacher:'Teacher'}[p.data.role]||'Student';
+$('who').innerHTML=`${esc(p.data.display_name)}, ${role} <button onclick="out()">Sign out</button>`;home()}
+async function save(score,max_score,mode){if(!max_score)return;const{error}=await db.from('results').insert({score,max_score,mode});if(error)alert('Your score was not saved: '+error.message)}
+async function results(){const{data,error}=await db.from('results').select('score,max_score,mode,taken_at,profiles(display_name)').order('taken_at',{ascending:false}).limit(50);
+$('res').innerHTML=error?esc(error.message):data.length?data.map(x=>`<div class="q">${esc(x.profiles?.display_name)}: ${x.score}${x.mode=='quiz'?' of '+x.max_score:' correct of '+x.max_score} (${x.mode}, ${new Date(x.taken_at).toLocaleDateString()})</div>`).join(''):'No results yet.'}
+const opt=(k,label,vals)=>`<select aria-label="${label}" onchange="F['${k}']=this.value;list()"><option value="">${label}: all</option>${vals.map(v=>`<option ${F[k]==v?'selected':''}>${esc(v)}</option>`).join('')}</select>`;
+const uniq=k=>[...new Set(D.map(x=>x[k]).filter(x=>x!==''))];
+function home(){clearInterval(t);
+m.innerHTML=`<div class="r"><button onclick="results()">${role=='Student'?'My results':'Student results'}</button></div><div id="res"></div><h2>Speed drill</h2><p>Answer as many as you can. Uses your filters below; riddles are left out.</p><div class="r"><button class="a" onclick="drill(60)">1-minute drill</button><button class="a" onclick="drill(120)">2-minute drill</button></div><h2>Question bank</h2><div class="r">${opt('y','Year',uniq('y'))}${opt('g','Stage',stages)}${opt('s','Subject',uniq('s'))}${opt('c','Contest',uniq('c'))}${opt('r','Round',[...new Set(D.map(x=>String(x.r)[0]))])}${opt('p','Topic',uniq('p').sort())}</div><div id="l"></div>`;list()}
+const help=x=>`<details><summary>Explanation, quick trick or formula</summary>${'<b>'+esc(x.p)+'.</b> '+esc(x.e)}</details>`;
+const key=x=>x.pre?x.c+'|'+x.r+'|'+x.s:D.indexOf(x);
+const groups=a=>Object.values(a.reduce((o,x)=>((o['k'+key(x)]||=[]).push(x),o),{}));
+const head=x=>x.pre?`<p class="p">${esc(x.pre)}</p>`:'';
+const pick=()=>D.filter(x=>['y','g','s','c','r','p'].every(k=>!F[k]||(k=='r'?String(x.r)[0]:String(x[k]))==F[k]));
+const text=x=>x.k.length?x.k.join(' '):[x.pre,x.q].filter(Boolean).join(' ');
+const ans=x=>typeof x.a=='boolean'?(x.a?'True':'False'):x.a;
+function list(){const a=pick();$('l').innerHTML=`<p>${a.length} questions</p><div class="r"><button class="a" onclick="start()" ${a.length?'':'disabled'}>${role=='Student'?'Start quiz':'Preview quiz'}</button></div>`+
+(a.length?groups(a).slice(0,15).map(g=>`<h3>Round ${g[0].r}</h3><small>Contest ${g[0].c}</small>${head(g[0])}`+g.map(x=>`<div class="q">${esc(x.k.length?x.k.join(' '):x.q)}<br><small>${x.p}. ${x.k.length?'20 seconds per clue':x.t+' seconds'}</small><details><summary>Show answer</summary>${esc(ans(x))}</details>${help(x)}</div>`).join('')).join('')+(groups(a).length>15?'<p>Showing the first 15 sets. Filter to narrow the list.</p>':''):'<p>No questions here yet. Choose "all" in one of the filters.</p>')}
+function start(){Q=[];for(const g of groups(pick()).sort(()=>Math.random()-.5)){if(Q.length>=10)break;Q.push(...g)}n=score=max=0;ask()}
+function ask(){const x=Q[n];if(!x){save(score,max,'quiz');m.innerHTML=`<h2>You scored ${score} out of ${max}</h2><button onclick="home()">Back to questions</button>`;return}
+clue=1;const tf=typeof x.a=='boolean',rid=x.k.length;
+m.innerHTML=`<p>Question ${n+1} of ${Q.length}, <b id="t"></b></p><h3>Round ${x.r}</h3>${head(x)}<div class="q" id="b">${esc(rid?x.k[0]:x.q)}</div><div class="r">${tf?'<button onclick="judge(true)">True</button><button onclick="judge(false)">False</button>':(rid?'<button id="nx" onclick="more()">Next clue</button>':'')+'<button class="a" onclick="reveal()">Show answer</button>'}</div><div id="f" aria-live="polite"></div><button onclick="home()">Quit</button>`;
+timer(rid?20:x.t)}
+function timer(s){clearInterval(t);left=s;const f=()=>{$('t').textContent=left+' s';if(left--<=0){clearInterval(t);$('t').textContent='Time is up'}};f();t=setInterval(f,1000)}
+function more(){const x=Q[n];if(clue<x.k.length){$('b').innerHTML+='<br>'+esc(x.k[clue++]);timer(20)}if(clue==x.k.length)$('nx').disabled=true}
+const worth=x=>x.k.length?(clue==1?5:clue==2?4:3):3;
+function done(html){html=html.replace('<div class="r"',help(Q[n])+'<div class="r"');clearInterval(t);m.querySelectorAll('.r button').forEach(b=>b.disabled=true);$('f').innerHTML=html}
+const next='<div class="r"><button onclick="n++;ask()">Next question</button></div>';
+function judge(v){const x=Q[n],ok=v===x.a,out=left<0;const p=out?0:ok?2:-1;max+=2;score+=p;done(`<p>${out?'Out of time.':ok?'Correct.':'Wrong.'} Answer: ${ans(x)} (${p} points)</p>`+next)}
+function reveal(){const x=Q[n];done(`<div class="q">${esc(ans(x))}</div><p>Were you right?</p><div class="r" id="v"><button onclick="mark(1)">Yes</button><button onclick="mark(0)">No</button></div>`)}
+function mark(y){const w=worth(Q[n]);max+=Q[n].k.length?5:3;score+=y*w;n++;ask()}
+let P=[],hit,tried;
+function drill(s){P=pick().filter(x=>!x.k.length).sort(()=>Math.random()-.5);if(!P.length){alertless();return}hit=tried=0;
+m.innerHTML=`<p><b id="t"></b>. Score: <b id="sc">0</b></p><div id="d"></div><button onclick="home()">Stop drill</button>`;
+clearInterval(t);const end=Date.now()+s*1000;const f=()=>{const l=Math.ceil((end-Date.now())/1000);if(l<=0)return over();$('t').textContent=l+' s left'};f();t=setInterval(f,250);dq()}
+function alertless(){$('l').innerHTML='<p>No drill questions match. Change the round or contest filter.</p>';$('l').scrollIntoView()}
+function dq(){const x=P[tried];if(!x)return over();$('d').innerHTML=`<h3>Round ${x.r}</h3>${head(x)}<div class="q">${esc(x.q)}</div><div class="r">${typeof x.a=='boolean'?`<button onclick="dm(${x.a})">True</button><button onclick="dm(${!x.a})">False</button>`:'<button class="a" onclick="dr()">Show answer</button>'}</div>`}
+function dr(){$('d').querySelector('.r').innerHTML=`<div class="q">${esc(ans(P[tried]))}</div><button onclick="dm(true)">Got it</button><button onclick="dm(false)">Missed it</button>`}
+function dm(ok){tried++;if(ok)hit++;$('sc').textContent=hit;dq()}
+function over(){clearInterval(t);save(hit,tried,'drill');m.innerHTML=`<h2>Drill over: ${hit} correct out of ${tried}</h2><button onclick="home()">Back</button>`}
+db.auth.getSession().then(({data})=>data.session?load():login());
+</script></body></html>
